@@ -1,5 +1,5 @@
 // Cambia VERSION cuando edites archivos de la app para forzar actualización.
-const VERSION = 'gre-study-v6';
+const VERSION = 'gre-study-v7';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'extras.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'data/index.json', 'data/vocabulary.json', 'data/arithmetic.json',
   'data/algebra.json', 'data/geometry.json', 'data/data-analysis.json',

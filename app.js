@@ -376,5 +376,9 @@ $('#settingsBtn').onclick = () => go('settings');
 window.GS = { get state() { return state; }, save, getJSON, grade, runQuiz, summary, setView, go, esc, shuffle, app };
 applyTheme(); route();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller; let rl = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rl) { rl = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js').then(r => { r.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update(); }); }).catch(() => {});
+}
 })();

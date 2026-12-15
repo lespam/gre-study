@@ -230,11 +230,13 @@ function pron(sub) {
   sub = view.p = ['ref', 'journal'].includes(sub) ? sub : (view.p || 'ref');
   return h('div', {}, subTabs([['ref', 'Referencia offline'], ['journal', 'Journal']], 'p', k => { location.hash = '#/pron/' + k; }), sub === 'journal' ? journal() : pronRef());
 }
+const cleanSvg = s => String(s || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '').replace(/javascript:/gi, '');
 function block(b) {
   switch (b.type) {
     case 'p': return h('p', { html: md(b.text) });
     case 'list': return h(b.ordered ? 'ol' : 'ul', {}, (b.items || []).map(i => h('li', { html: md(i) })));
     case 'table': return h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, (b.head || []).map(x => h('th', { html: md(x) })))), h('tbody', {}, (b.rows || []).map(r => h('tr', {}, r.map(c => h('td', { html: md(c) })))))));
+    case 'svg': return h('figure', { style: 'margin:8px 0' }, h('div', { class: 'tw', html: cleanSvg(b.svg) }), b.caption ? h('figcaption', { class: 'muted' }, b.caption) : '');
     case 'dialogue': return h('div', {}, (b.lines || []).map(l => h('div', { class: 'dl' }, h('b', {}, l.who + ': '), h('span', { html: md(l.text) }))));
   }
   return null;
@@ -294,7 +296,7 @@ const SCHEMA = `{ "version":1,
  "quant":[{id,topic,difficulty:"machine|mindbreaker",variantGroup,question,options:[],answer,explanation,wrongCount}], "vocab":[{id,word,definition,example,notes,starred}],
  "phrases":[{id,category,text}], "essayPrompts":[{id,claim,instruction}], "synonyms":[{id,basic,academic:[]}],
  "essayStructure":[{id,title,goal,points:[{label,text}],template}],
- "pronRef":[{id,title,blocks:[{type:"p|list|table|dialogue",text|items,ordered|head,rows|lines:[{who,text}]}]}],
+ "pronRef":[{id,title,blocks:[{type:"p|list|table|dialogue|svg",text|items|svg,caption,ordered|head,rows|lines:[{who,text}]}]}],
  "journal":[{id,word,ipa,problem}] }`;
 function settings(box) {
   if (!box) return;

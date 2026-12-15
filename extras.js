@@ -292,6 +292,30 @@ function importData(inc, replace) {
   });
   save();
 }
+
+/* ---------- ZIP (sin librerías): lee .zip con JSON y los une por clave ---------- */
+async function readZip(buf) {
+  const v = new DataView(buf), u = new Uint8Array(buf), dec = new TextDecoder();
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('No es un zip válido');
+  const n = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true); const out = {}; let files = 0;
+  for (let k = 0; k < n; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw new Error('Zip dañado');
+    const meth = v.getUint16(p + 10, true), csz = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    const name = dec.decode(u.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/\.json$/i.test(name) || /(^|\/)(__MACOSX|\.)/.test(name) || /\/$/.test(name)) continue;
+    const ds = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u.subarray(ds, ds + csz);
+    let bytes;
+    if (meth === 0) bytes = raw;
+    else if (meth === 8) bytes = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else throw new Error('Compresión no soportada en ' + name);
+    let d; try { d = JSON.parse(dec.decode(bytes)); } catch (x) { throw new Error('JSON inválido en ' + name); }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+    files++; KEYS.forEach(key => { if (Array.isArray(d[key])) out[key] = (out[key] || []).concat(d[key]); });
+  }
+  if (!files) throw new Error('El zip no tiene JSON válidos');
+  return out;
+}
 const SCHEMA = `{ "version":1,
  "quant":[{id,topic,difficulty:"machine|mindbreaker",variantGroup,question,options:[],answer,explanation,wrongCount}], "vocab":[{id,word,definition,example,notes,starred}],
  "phrases":[{id,category,text}], "essayPrompts":[{id,claim,instruction}], "synonyms":[{id,basic,academic:[]}],
@@ -301,16 +325,20 @@ const SCHEMA = `{ "version":1,
 function settings(box) {
   if (!box) return;
   const msg = h('p', { class: 'muted' }), act = h('div', { class: 'rw' }), sch = h('pre', { style: 'display:none' }, SCHEMA);
-  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: ev => {
+  const file = h('input', { type: 'file', accept: '.zip,.json,application/zip,application/json', hidden: true, onchange: ev => {
     const f = ev.target.files[0]; if (!f) return;
-    f.text().then(t => {
-      let d; try { d = JSON.parse(t); if (!d || typeof d !== 'object' || Array.isArray(d)) throw 0; } catch (x) { msg.textContent = 'JSON inválido.'; act.replaceChildren(); return; }
-      msg.textContent = '¿Cómo importar "' + f.name + '"?';
+    const isZip = /\.zip$/i.test(f.name);
+    (isZip ? f.arrayBuffer().then(readZip) : f.text().then(t => { const d = JSON.parse(t); if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('JSON inválido.'); return d; }))
+    .catch(x => { msg.textContent = (x && x.message) || 'Archivo inválido.'; act.replaceChildren(); return null; })
+    .then(d => {
+      if (!d) return;
+      const cnt = KEYS.filter(k => Array.isArray(d[k])).map(k => k + ': ' + d[k].length).join(', ');
+      msg.textContent = '¿Cómo importar "' + f.name + '"? (' + cnt + ')';
       const fin = (r, m) => () => { importData(d, r); msg.textContent = m; act.replaceChildren(); };
       act.replaceChildren(h('button', { class: 'btn again', onclick: fin(true, 'Reemplazado ✅') }, 'Reemplazar'), h('button', { class: 'btn p', onclick: fin(false, 'Fusionado ✅') }, 'Fusionar'), h('button', { class: 'btn', onclick: () => { act.replaceChildren(); msg.textContent = ''; } }, 'Cancelar'));
     }); ev.target.value = '';
   } });
-  const card = h('div', { class: 'card x' }, h('b', {}, 'Contenido de estudio (JSON)'), h('p', { class: 'muted' }, 'Quant, vocabulario, essay y pronunciación que cargas tú. Importar: Reemplazar o Fusionar por id.'),
+  const card = h('div', { class: 'card x' }, h('b', {}, 'Contenido de estudio (ZIP o JSON)'), h('p', { class: 'muted' }, 'Quant, vocabulario, essay y pronunciación que cargas tú. Importar un .zip (con JSON dentro) o un .json: Reemplazar o Fusionar por id.'),
     h('div', { class: 'rw' }, h('button', { class: 'btn', onclick: () => download('gre-contenido.json', exportData(), 'application/json') }, 'Exportar'), h('button', { class: 'btn', onclick: () => file.click() }, 'Importar'), file, h('button', { class: 'btn', onclick: () => sch.style.display = sch.style.display === 'none' ? 'block' : 'none' }, 'Ver esquema JSON')),
     msg, act, sch,
     h('div', { class: 'rw' }, h('button', { class: 'btn', onclick: () => download('pronunciation-journal.md', mdJournal(), 'text/markdown') }, 'Journal .md'), h('button', { class: 'btn', onclick: () => copy(mdJournal()) }, 'Copiar Journal')));
